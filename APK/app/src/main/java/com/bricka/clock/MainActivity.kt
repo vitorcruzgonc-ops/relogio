@@ -12,6 +12,7 @@ import android.widget.*
 import okhttp3.*
 import org.json.JSONObject
 import java.io.IOException
+import okhttp3.MediaType.Companion.toMediaType
 
 class MainActivity : Activity() {
 
@@ -322,7 +323,7 @@ class MainActivity : Activity() {
         }
 
         val body = RequestBody.create(
-            MediaType.parse("application/json"),
+          "application/json".toMediaType(),
             json.toString()
         )
 
@@ -451,7 +452,7 @@ class MainActivity : Activity() {
                 ?: throw IOException("Não foi possível ler a imagem.")
 
             val imageBody = RequestBody.create(
-                MediaType.parse("image/jpeg"),
+               "image/jpeg".toMediaType(),
                 bytes
             )
 
