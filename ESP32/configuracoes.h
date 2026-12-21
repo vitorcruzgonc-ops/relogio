@@ -6,8 +6,8 @@
 // ==========================================
 
 // Preencha com os dados da sua rede residencial.
-const char* WIFI_SSID = "CASA1_2G";
-const char* WIFI_PASSWORD = "Lucasvitor";
+const char* WIFI_SSID = "";
+const char* WIFI_PASSWORD = "";
 
 // Fuso horário de Brasília
 #define TZ_BRASILIA "America/Sao_Paulo"
