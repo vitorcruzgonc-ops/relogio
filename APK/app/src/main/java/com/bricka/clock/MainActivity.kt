@@ -1,22 +1,27 @@
-
 package com.bricka.clock
 
 import android.app.Activity
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
-import android.graphics.Color
+import android.graphics.*
 import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import okhttp3.*
 import org.json.JSONObject
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import okhttp3.MediaType.Companion.toMediaType
 
 class MainActivity : Activity() {
 
-    private val client = OkHttpClient()
+    private val client = OkHttpClient.Builder()
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .build()
 
     private lateinit var ipInput: EditText
     private lateinit var formatSwitch: Switch
@@ -25,22 +30,23 @@ class MainActivity : Activity() {
     private lateinit var sizeSeek: SeekBar
     private lateinit var sizeLabel: TextView
     private lateinit var fontSpinner: Spinner
-    private lateinit var textColorInput: EditText
-    private lateinit var dateColorInput: EditText
+    private lateinit var timeColorPreview: View
+    private lateinit var dateColorPreview: View
     private lateinit var statusLabel: TextView
+
+    private var timeColor: Int = Color.WHITE
+    private var dateColor: Int = Color.rgb(170, 170, 170)
 
     private val fonts = listOf(
         "Clássica",
-        "Compacta",
-        "Digital",
-        "Moderna"
+        "Sans",
+        "Sans em negrito"
     )
 
     private val fontValues = listOf(
         "classic",
-        "compact",
-        "digital",
-        "modern"
+        "sans",
+        "sans_bold"
     )
 
     private val PICK_IMAGE = 1001
@@ -110,18 +116,18 @@ class MainActivity : Activity() {
 
         addSpace(root)
 
-        addLabel(root, "TAMANHO DO TEXTO")
+        addLabel(root, "TAMANHO DA FONTE")
 
         sizeLabel = TextView(this).apply {
-            text = "Tamanho: 36"
+            text = "Nível: 2"
             setTextColor(Color.WHITE)
         }
 
         root.addView(sizeLabel)
 
         sizeSeek = SeekBar(this).apply {
-            max = 48
-            progress = 20
+            max = 3
+            progress = 1
         }
 
         root.addView(sizeSeek)
@@ -134,7 +140,7 @@ class MainActivity : Activity() {
                     progress: Int,
                     fromUser: Boolean
                 ) {
-                    sizeLabel.text = "Tamanho: ${progress + 16}"
+                    sizeLabel.text = "Nível: ${progress + 1}"
                 }
 
                 override fun onStartTrackingTouch(
@@ -149,52 +155,70 @@ class MainActivity : Activity() {
 
         addSpace(root)
 
-        addLabel(root, "FONTE")
+        addLabel(root, "TIPO DE FONTE")
 
         fontSpinner = Spinner(this)
 
-        val adapter = ArrayAdapter(
+        fontSpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
             fonts
         )
 
-        fontSpinner.adapter = adapter
         root.addView(fontSpinner)
 
         addSpace(root)
 
-        addLabel(root, "COR DO HORÁRIO (HEX)")
+        addLabel(root, "COR DO HORÁRIO")
 
-        textColorInput = createInput(
+        timeColorPreview = createColorPreview(
             root,
-            "#FFFFFF"
+            timeColor
         )
 
-        addLabel(root, "COR DA DATA (HEX)")
-
-        dateColorInput = createInput(
-            root,
-            "#AAAAAA"
-        )
+        addSpectrumPicker(root, timeColor) { selected ->
+            timeColor = selected
+            timeColorPreview.setBackgroundColor(selected)
+        }
 
         addSpace(root)
 
-        val saveButton = createButton(
+        addLabel(root, "COR DA DATA")
+
+        dateColorPreview = createColorPreview(
+            root,
+            dateColor
+        )
+
+        addSpectrumPicker(root, dateColor) { selected ->
+            dateColor = selected
+            dateColorPreview.setBackgroundColor(selected)
+        }
+
+        addSpace(root)
+
+        createButton(
             root,
             "SALVAR CONFIGURAÇÕES"
         ) {
             sendConfiguration()
         }
 
-        val wallpaperButton = createButton(
+        createButton(
+            root,
+            "REINICIAR BRICKA CLOCK"
+        ) {
+            confirmReset()
+        }
+
+        createButton(
             root,
             "ESCOLHER PAPEL DE PAREDE"
         ) {
             chooseWallpaper()
         }
 
-        val statusButton = createButton(
+        createButton(
             root,
             "TESTAR CONEXÃO"
         ) {
@@ -206,6 +230,7 @@ class MainActivity : Activity() {
             textSize = 14f
             setTextColor(Color.LTGRAY)
             gravity = Gravity.CENTER
+            setPadding(0, 18, 0, 12)
         }
 
         root.addView(statusLabel)
@@ -228,8 +253,13 @@ class MainActivity : Activity() {
     }
 
     private fun addSpace(parent: LinearLayout) {
-        val space = TextView(this)
-        space.height = 18
+        val space = View(this)
+
+        space.layoutParams = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            16
+        )
+
         parent.addView(space)
     }
 
@@ -241,29 +271,13 @@ class MainActivity : Activity() {
 
         val control = Switch(this).apply {
             this.text = text
-            this.isChecked = checked
+            isChecked = checked
             setTextColor(Color.WHITE)
         }
 
         parent.addView(control)
 
         return control
-    }
-
-    private fun createInput(
-        parent: LinearLayout,
-        defaultValue: String
-    ): EditText {
-
-        val input = EditText(this).apply {
-            setText(defaultValue)
-            setTextColor(Color.WHITE)
-            setSingleLine(true)
-        }
-
-        parent.addView(input)
-
-        return input
     }
 
     private fun createButton(
@@ -284,10 +298,63 @@ class MainActivity : Activity() {
             LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+            ).apply {
+                topMargin = 8
+            }
         )
 
         return button
+    }
+
+    private fun createColorPreview(
+        parent: LinearLayout,
+        color: Int
+    ): View {
+
+        val preview = View(this).apply {
+            setBackgroundColor(color)
+        }
+
+        parent.addView(
+            preview,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                34
+            ).apply {
+                topMargin = 6
+                bottomMargin = 8
+            }
+        )
+
+        return preview
+    }
+
+    private fun addSpectrumPicker(
+        parent: LinearLayout,
+        initialColor: Int,
+        onColorChanged: (Int) -> Unit
+    ) {
+
+        val spectrum = HueSpectrumView(this).apply {
+            setInitialColor(initialColor)
+            onColorSelected = onColorChanged
+        }
+
+        parent.addView(
+            spectrum,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                54
+            )
+        )
+
+        val hint = TextView(this).apply {
+            text = "Toque ou arraste no espectro para escolher a cor"
+            textSize = 11f
+            setTextColor(Color.LTGRAY)
+        }
+
+        parent.addView(hint)
     }
 
     private fun getBaseUrl(): String {
@@ -301,30 +368,48 @@ class MainActivity : Activity() {
         return "http://$address"
     }
 
-    private fun sendConfiguration() {
+    private fun validAddress(): Boolean {
 
-        val address = ipInput.text.toString().trim()
-
-        if (address.isEmpty()) {
+        if (ipInput.text.toString().trim().isEmpty()) {
             showStatus("Informe o IP do ESP32.")
-            return
+            return false
         }
 
+        return true
+    }
+
+    private fun rgbObject(color: Int): JSONObject {
+
+        return JSONObject().apply {
+            put("r", Color.red(color))
+            put("g", Color.green(color))
+            put("b", Color.blue(color))
+        }
+    }
+
+    private fun sendConfiguration() {
+
+        if (!validAddress()) return
+
         val fontIndex = fontSpinner.selectedItemPosition
+            .coerceIn(fontValues.indices)
 
         val json = JSONObject().apply {
+
             put("format24", formatSwitch.isChecked)
             put("showSeconds", secondsSwitch.isChecked)
             put("showDate", dateSwitch.isChecked)
-            put("textSize", sizeSeek.progress + 16)
-            put("textColor", textColorInput.text.toString())
-            put("dateColor", dateColorInput.text.toString())
+
+            put("textSize", sizeSeek.progress + 1)
+
+            put("textColor", rgbObject(timeColor))
+            put("dateColor", rgbObject(dateColor))
+
             put("font", fontValues[fontIndex])
         }
 
-        val body = RequestBody.create(
-          "application/json".toMediaType(),
-            json.toString()
+        val body = json.toString().toRequestBody(
+            "application/json".toMediaType()
         )
 
         val request = Request.Builder()
@@ -341,34 +426,35 @@ class MainActivity : Activity() {
                     call: Call,
                     e: IOException
                 ) {
-                    runOnUiThread {
-                        showStatus(
-                            "Erro de conexão: ${e.message}"
-                        )
-                    }
+                    showStatus(
+                        "Erro de conexão: ${e.message}"
+                    )
                 }
 
                 override fun onResponse(
                     call: Call,
                     response: Response
                 ) {
+
                     val success = response.isSuccessful
+                    val responseText = response.body?.string().orEmpty()
+
                     response.close()
 
-                    runOnUiThread {
-                        showStatus(
-                            if (success)
-                                "Configurações enviadas!"
-                            else
-                                "Erro ao salvar configurações."
-                        )
-                    }
+                    showStatus(
+                        if (success)
+                            "Configurações enviadas!"
+                        else
+                            "Erro ao salvar (${response.code}): $responseText"
+                    )
                 }
             }
         )
     }
 
     private fun checkConnection() {
+
+        if (!validAddress()) return
 
         val request = Request.Builder()
             .url("${getBaseUrl()}/api/status")
@@ -384,28 +470,88 @@ class MainActivity : Activity() {
                     call: Call,
                     e: IOException
                 ) {
-                    runOnUiThread {
-                        showStatus(
-                            "ESP32 não encontrado: ${e.message}"
-                        )
-                    }
+                    showStatus(
+                        "ESP32 não encontrado: ${e.message}"
+                    )
                 }
 
                 override fun onResponse(
                     call: Call,
                     response: Response
                 ) {
+
                     val success = response.isSuccessful
+                    val details = response.body?.string().orEmpty()
+
                     response.close()
 
-                    runOnUiThread {
-                        showStatus(
-                            if (success)
-                                "ESP32 conectado!"
-                            else
-                                "ESP32 respondeu com erro."
-                        )
-                    }
+                    showStatus(
+                        if (success)
+                            "ESP32 conectado! $details"
+                        else
+                            "ESP32 respondeu com erro (${response.code})."
+                    )
+                }
+            }
+        )
+    }
+
+    private fun confirmReset() {
+
+        if (!validAddress()) return
+
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Reiniciar BRICKA CLOCK?")
+            .setMessage(
+                "O ESP32 será reiniciado. Deseja continuar?"
+            )
+            .setNegativeButton("CANCELAR", null)
+            .setPositiveButton("REINICIAR") { _, _ ->
+                resetDevice()
+            }
+            .show()
+    }
+
+    private fun resetDevice() {
+
+        val request = Request.Builder()
+            .url("${getBaseUrl()}/api/reset")
+            .post(
+                "{}".toRequestBody(
+                    "application/json".toMediaType()
+                )
+            )
+            .build()
+
+        showStatus("Solicitando reinicialização...")
+
+        client.newCall(request).enqueue(
+            object : Callback {
+
+                override fun onFailure(
+                    call: Call,
+                    e: IOException
+                ) {
+                    showStatus(
+                        "Comando enviado ou conexão interrompida: ${e.message}"
+                    )
+                }
+
+                override fun onResponse(
+                    call: Call,
+                    response: Response
+                ) {
+
+                    val success = response.isSuccessful
+
+                    response.close()
+
+                    showStatus(
+                        if (success)
+                            "Reinicialização solicitada."
+                        else
+                            "Não foi possível reiniciar (${response.code})."
+                    )
                 }
             }
         )
@@ -413,12 +559,21 @@ class MainActivity : Activity() {
 
     private fun chooseWallpaper() {
 
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+        val intent = Intent(
+            Intent.ACTION_OPEN_DOCUMENT
+        ).apply {
+
             type = "image/jpeg"
-            addCategory(Intent.CATEGORY_OPENABLE)
+
+            addCategory(
+                Intent.CATEGORY_OPENABLE
+            )
         }
 
-        startActivityForResult(intent, PICK_IMAGE)
+        startActivityForResult(
+            intent,
+            PICK_IMAGE
+        )
     }
 
     @Deprecated("Usado para compatibilidade com Android")
@@ -427,6 +582,7 @@ class MainActivity : Activity() {
         resultCode: Int,
         data: Intent?
     ) {
+
         super.onActivityResult(
             requestCode,
             resultCode,
@@ -449,11 +605,12 @@ class MainActivity : Activity() {
             val bytes = contentResolver
                 .openInputStream(uri)
                 ?.use { it.readBytes() }
-                ?: throw IOException("Não foi possível ler a imagem.")
+                ?: throw IOException(
+                    "Não foi possível ler a imagem."
+                )
 
-            val imageBody = RequestBody.create(
-               "image/jpeg".toMediaType(),
-                bytes
+            val imageBody = bytes.toRequestBody(
+                "image/jpeg".toMediaType()
             )
 
             val multipart = MultipartBody.Builder()
@@ -479,28 +636,26 @@ class MainActivity : Activity() {
                         call: Call,
                         e: IOException
                     ) {
-                        runOnUiThread {
-                            showStatus(
-                                "Erro ao enviar imagem: ${e.message}"
-                            )
-                        }
+                        showStatus(
+                            "Erro ao enviar imagem: ${e.message}"
+                        )
                     }
 
                     override fun onResponse(
                         call: Call,
                         response: Response
                     ) {
+
                         val success = response.isSuccessful
+
                         response.close()
 
-                        runOnUiThread {
-                            showStatus(
-                                if (success)
-                                    "Papel de parede enviado!"
-                                else
-                                    "Erro ao enviar papel de parede."
-                            )
-                        }
+                        showStatus(
+                            if (success)
+                                "Papel de parede enviado!"
+                            else
+                                "Erro ao enviar papel de parede."
+                        )
                     }
                 }
             )
@@ -514,8 +669,133 @@ class MainActivity : Activity() {
     }
 
     private fun showStatus(message: String) {
+
         runOnUiThread {
-            statusLabel.text = message
+            if (::statusLabel.isInitialized) {
+                statusLabel.text = message
+            }
+        }
+    }
+
+    private class HueSpectrumView(
+        context: android.content.Context
+    ) : View(context) {
+
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+
+        private val markerPaint = Paint(
+            Paint.ANTI_ALIAS_FLAG
+        ).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+            color = Color.WHITE
+        }
+
+        private var hue = 0f
+
+        var onColorSelected: ((Int) -> Unit)? = null
+
+        fun setInitialColor(color: Int) {
+
+            val hsv = FloatArray(3)
+
+            Color.colorToHSV(color, hsv)
+
+            hue = hsv[0]
+
+            invalidate()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+
+            super.onDraw(canvas)
+
+            val left = 2f
+            val top = 5f
+            val right = width - 2f
+            val bottom = height - 5f
+
+            val colors = intArrayOf(
+                Color.RED,
+                Color.YELLOW,
+                Color.GREEN,
+                Color.CYAN,
+                Color.BLUE,
+                Color.MAGENTA,
+                Color.RED
+            )
+
+            paint.shader = LinearGradient(
+                left,
+                0f,
+                right,
+                0f,
+                colors,
+                null,
+                Shader.TileMode.CLAMP
+            )
+
+            val radius = 12f
+
+            canvas.drawRoundRect(
+                left,
+                top,
+                right,
+                bottom,
+                radius,
+                radius,
+                paint
+            )
+
+            paint.shader = null
+
+            val x = left + (hue / 360f) * (right - left)
+
+            canvas.drawCircle(
+                x,
+                (top + bottom) / 2f,
+                13f,
+                markerPaint
+            )
+        }
+
+        override fun onTouchEvent(
+            event: MotionEvent
+        ): Boolean {
+
+            when (event.action) {
+
+                MotionEvent.ACTION_DOWN,
+                MotionEvent.ACTION_MOVE,
+                MotionEvent.ACTION_UP -> {
+
+                    val usableWidth = (
+                        width - 4f
+                    ).coerceAtLeast(1f)
+
+                    val fraction = (
+                        (event.x - 2f) / usableWidth
+                    ).coerceIn(0f, 1f)
+
+                    hue = fraction * 360f
+
+                    val color = Color.HSVToColor(
+                        floatArrayOf(
+                            hue,
+                            1f,
+                            1f
+                        )
+                    )
+
+                    onColorSelected?.invoke(color)
+
+                    invalidate()
+
+                    return true
+                }
+            }
+
+            return true
         }
     }
 }
