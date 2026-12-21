@@ -1,0 +1,28 @@
+
+# Android
+.gradle/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+
+# APK
+*.apk
+*.aab
+
+# Arduino
+*.o
+*.a
+*.elf
+*.bin
+*.hex
+*.map
+
+# Sistema operacional
+.DS_Store
+Thumbs.db
+
+# Arquivos temporarios
+*.tmp
+*.log
